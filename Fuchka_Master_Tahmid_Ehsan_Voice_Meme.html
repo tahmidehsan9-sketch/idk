@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fuchka Master — Dhaka Meme Edition</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;touch-action:manipulation;user-select:none}
+body{font-family:'Baloo Da 2','Noto Sans Bengali',system-ui,sans-serif;background:#0d5c63;color:#3b1f14;display:flex;justify-content:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#app{width:min(100%,500px);position:relative;min-height:100vh;background:linear-gradient(180deg,#fff0c5,#ffe2a0);box-shadow:0 0 35px #062f3380;overflow:hidden}
+#hud{display:flex;justify-content:space-between;align-items:center;gap:4px;padding:7px 9px;background:linear-gradient(90deg,#a90f42,#e52c61);color:#fff;font-weight:800;font-size:13px;box-shadow:0 3px 8px #67213a55;position:relative;z-index:1}#hud button{padding:4px 8px;border-radius:9px;background:#ffe08a;box-shadow:0 3px 0 #9a5b10}
+canvas{display:block;width:100%;max-height:48vh;object-fit:contain;background:#8fd3e8;border-bottom:4px solid #a85b20}
+#ticket{display:flex;flex-wrap:wrap;gap:5px;padding:8px;min-height:72px;align-content:center;justify-content:center;background:#fff8e6;border-block:4px dashed #e8890c}#ticket b{font-size:15px;color:#9d1747}
+#ticket b{width:100%;text-align:center}
+.step{padding:0 7px;border-radius:9px;background:#eee;font-size:13px}
+.ok{background:#8ed16f}.next{background:#ffc83d;outline:2px solid #c81d4e}.bad{background:#ff8a80}
+#pad{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;padding:9px;background:linear-gradient(#ffe9b3,#ffd989)}
+button{font:inherit;font-weight:800;border:0;border-radius:14px;background:linear-gradient(180deg,#fff,#fff0d2);color:#3b1f14;box-shadow:0 4px 0 #b86a12,0 5px 10px #673d1a20;cursor:pointer;padding:7px;transition:filter .12s,transform .12s}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #b86a12}
+button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid #0d5c63}
+#pad button{font-size:11px;line-height:1.3;padding:5px 1px}
+#pad i{display:block;font-style:normal;font-size:24px}
+#serve{background:linear-gradient(180deg,#43c463,#16853a);color:#fff;font-size:18px;text-shadow:0 1px 2px #14532d}
+#ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;padding:18px;text-align:center;background:linear-gradient(#0d5c63ee,#c81d4eee);color:#fff;overflow:auto}
+#ov button{width:min(100%,290px);font-size:17px}
+.go{animation:go .6s ease-in-out infinite}@keyframes go{50%{filter:brightness(1.35);transform:scale(1.03)}}
+@media(prefers-reduced-motion:reduce){.go{animation:none}}
+h1{font-size:40px;line-height:1.15;color:#ffc83d;text-shadow:3px 3px 0 #7a0d2e}#ov p{line-height:1.5}#ov .small{font-size:12px;opacity:.9;max-width:330px}
+.ball{font-size:62px;animation:bob 1.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-12px) rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){.ball{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="hud"></div>
+<canvas id="c" width="800" height="560" aria-label="Fuchka stall"></canvas>
+<div id="ticket"></div>
+<div id="pad"></div>
+<div id="ov"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+g.scale(2,2);
+const ING={shell:['🟤','Shell'],potato:['🥔','Potato'],pea:['🫘','Chickpea'],onion:['🧅','Onion'],chili:['🌶️','Chili'],tok:['🥤','Tamarind'],jhal:['🔥','Spicy water'],masala:['✨','Masala'],doi:['🥣','Doi']};
+const DISH=[
+['Normal Fuchka',20,'shell potato pea onion tok','ভাই, দাম কত?'],
+['Extra Spicy',28,'shell potato pea chili jhal','ভাইয়া, ঝাল একটু বেশি দিয়েন!'],
+['Tok Jhal',32,'shell potato onion chili tok jhal','টক পানি আরেকটু দেন!'],
+['Doi Fuchka',40,'shell potato pea doi','দই একটু বেশি দিয়েন!','doi'],
+['Special Fuchka',55,'shell potato pea onion chili masala tok','স্পেশাল একটা বানান, ওস্তাদ!','masala']];
+const SHOP={speed:['Faster hands',[80,180,350]],plate:['Better plates (more tips)',[100,250,500]],stall:['Grow the stall (more patience)',[300,800]],masala:['Unlock special masala',[120]],doi:['Unlock doi',[200]]};
+const KEY='fuchkaMaster';
+let S={coins:0,day:1,speed:0,plate:0,stall:0,masala:0,doi:0,sound:1,voice:1,best:{time:0,endless:0}};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* sound */
+let AC,noise;
+function audio(){
+ if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)();
+  noise=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);
+  const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const s=AC.createBufferSource(),f=AC.createBiquadFilter();amb=AC.createGain();
+  s.buffer=noise;s.loop=true;f.frequency.value=350;s.connect(f).connect(amb).connect(AC.destination);s.start();
+ }catch(e){}}
+ if(AC){AC.resume();amb.gain.value=S.sound?.05:0}
+}
+let amb;
+function tone(f,t=.12,wait=0,v=.12,type='sine'){
+ if(!AC||!S.sound)return;const o=AC.createOscillator(),a=AC.createGain(),n=AC.currentTime+wait;
+ o.type=type;o.frequency.value=f;a.gain.setValueAtTime(v,n);a.gain.exponentialRampToValueAtTime(.001,n+t);
+ o.connect(a).connect(AC.destination);o.start(n);o.stop(n+t);
+}
+function hiss(f,t,v,end=f){
+ if(!AC||!S.sound)return;const s=AC.createBufferSource(),b=AC.createBiquadFilter(),a=AC.createGain(),n=AC.currentTime;
+ s.buffer=noise;b.type='bandpass';b.frequency.setValueAtTime(f,n);b.frequency.linearRampToValueAtTime(end,n+t);
+ a.gain.setValueAtTime(v,n);a.gain.exponentialRampToValueAtTime(.001,n+t);s.connect(b).connect(a).connect(AC.destination);s.start();s.stop(n+t);
+}
+const sfx={crunch(){[0,60,120].forEach(d=>setTimeout(()=>hiss(2800,.05,.5),d))},pour(){hiss(500,.35,.4,1800)},coin(){tone(988,.1);tone(1319,.25,.08)},order(){tone(520,.1,0,.1,'triangle');tone(700,.14,.1,.1,'triangle')},bad(){tone(150,.3,0,.15,'sawtooth')},tap(){tone(420,.06)},bell(){tone(1800,.2,0,.05);tone(1800,.3,.15,.05)}};
+let talk={text:'',t:0}, speechQueue=[], speaking=false;
+function say(text){
+ // Queue lines: a new customer must never cancel a VIP's current dialogue.
+ speechQueue.push(text);
+ if(!talk.t)showNextTalk();
+ playNextSpeech();
+}
+function showNextTalk(){
+ if(!speechQueue.length){talk={text:'',t:0};return}
+ const text=speechQueue[0];
+ talk={text,t:Math.max(3.2,Math.min(7.5,text.length*.16))};
+}
+function playNextSpeech(){
+ const sy=window.speechSynthesis;
+ if(!sy||!S.voice||!S.sound||speaking||!speechQueue.length)return;
+ const v=sy.getVoices().find(v=>v.lang.toLowerCase().startsWith('bn'));
+ if(!v)return;
+ speaking=true;
+ const text=speechQueue[0],u=new SpeechSynthesisUtterance(text);
+ u.voice=v;u.lang=v.lang;u.pitch=.7+Math.random()*.8;
+ const finish=()=>{
+  if(speechQueue[0]===text)speechQueue.shift();
+  speaking=false;
+  showNextTalk();
+  if(speechQueue.length)playNextSpeech();
+ };
+ u.onend=finish;u.onerror=finish;
+ sy.speak(u);
+}
+
+/* effects */
+let FX=[],gone=[],shake=0;
+const pop=(x,y,txt,c,size=18)=>FX.push({x,y,txt,c,size,vx:0,vy:-35,t:1.3});
+const burst=(x,y)=>{for(let i=0;i<18;i++)FX.push({x,y,c:['#ffc83d','#ff5c8a','#43c463'][i%3],vx:Math.random()*160-80,vy:-Math.random()*150,t:1})};
+
+/* Bangladesh meme VIP guests. Dialogues are original, fictional parody lines. */
+const VIPS=[
+['Hero Alom','🌟','আজকে ফুচকার মিউজিক ভিডিও বানামু!','এই ফুচকা ভাইরাল হইবো!'],
+['Bapparaj','💔','চাচা, হেনা কই? আগে ফুচকা দেন!','হায়রে, কী স্বাদ!'],
+['Kazi Maruf','😎','মাল... মানে ফুচকার প্লেটটা সামনে আন!','এই ফুচকারে কেউ আটকাইতে পারবো না!'],
+['Moti Mia','🧔','আজকে একটা বিরাট ফাটাফাটি ফুচকা হইবো!','বিচারের দরকার নাই, আরেক প্লেট দেন!'],
+['হেলিকপ্টার মিলন','🚁','হেলিকপ্টার নিয়ে হাজির! ফুচকা রেডি?','উপরে থেকে দেখলাম, ফুচকা জমে গেছে!'],
+['Lubaba','🎀','আমি কিন্তু ঝাল খাইতে পারি না!','আহা, অনেক মজা!'],
+['Tokhon Amar Abeg','🥹','তখন আমার আবেগ কাজ করছিলো, টক বেশি দেন!','এইটা খাইয়া আবেগে পড়ে গেলাম!'],
+['Nayok Bablu','🕶️','এন্ট্রি দিলাম, স্লো মোশনে ফুচকা দাও!','এই ফুচকা সুপারহিট!'],
+['TikTok Tuntun','🤳','গাইজ, আজকে ফুচকা রিভিউ!','লাইক আর শেয়ার, গাইজ!'],
+['Gayok Gofur','🎤','গলা সাধার আগে ঝাল লাগবে!','সা রে গা মা... ঝা-আ-আল!'],
+['Boro Bhai Montu','😎','চিনছোস আমারে? জলদি দে!','যা, তোর দোকান আজ থেইকা ভিআইপি!'],
+['Rumi Karim','🧢','ফুচকা দেন, কিন্তু presentation টা premium চাই!','এই ফুচকা খাইলে mood একদম set!'],
+['Dipjol','🕶️','এই ফুচকার দোকানে নিয়ম আছে, আগে বস, পরে ঝাল!','হা হা! এই ফুচকার স্বাদে villain-ও hero!'],
+['Rickshaw Mama','🚲','মামা, এক প্লেট দেন—ভাড়া পরে, ফুচকা আগে!','এইবার মনে হচ্ছে মিটার ছাড়াই সুখ!'],
+['Biyer Dala Uncle','💍','ফুচকা এমন বানান, শ্বশুরবাড়িও impressed হয়!','এই ফুচকা খাইলে বিয়ের দাওয়াত পাকা!']];
+
+/* Script order: order/entry, waiting, angry exit */
+const SCRIPT={
+'Hero Alom':['মিউজিক ভিডিওর আগে একটা ক্লোজআপ দেন!','ক্যামেরা রেডি, ফুচকা কই?','এই সিনটা বাদ দেন, আমি গেলাম!'],
+'Bapparaj':['হেনা নাই? তাইলে টক পানি দেন!','নাইম ভাই, ফুচকা এখনো আসে নাই কেন?','না, এটা আমি বিশ্বাস করি না!'],
+'Kazi Maruf':['এই ফুচকার সাথে আমার হিসাব আছে!','দেরি করলে কিন্তু অ্যাকশন হবে!','কাট! এই দোকানে আর আসবো না!'],
+'Moti Mia':['ফুচকা না দিলে আজকে ফাটাফাটি হইবো!','মতি মিয়া দাঁড়ায়া আছে, তাড়াতাড়ি!','এই বিচার মানি না, চলে গেলাম!'],
+'হেলিকপ্টার মিলন':['হেলিকপ্টার নামাইছি, এবার ফুচকা দাও!','ওস্তাদ, আমার অর্ডার আকাশে পাঠাইও না!','ফুচকা না পেলে আবার উড়াল দিলাম!'],
+'Lubaba':['একটু কম ঝাল, প্লিজ!','আমি কিন্তু কেঁদে দিবো!','উফ, আমি আর খাবো না!'],
+'Tokhon Amar Abeg':['আবেগে ভুল অর্ডার দিয়েন না!','আমার আবেগ এখন ক্ষুধায় পরিণত হইছে!','আবেগ কাজ করছে, আমি চলে গেলাম!'],
+'Nayok Bablu':['ভিলেন পরে, আগে ফুচকা!','ইন্টারভাল হয়ে গেল, ফুচকা কই?','এই সিনেমা ফ্লপ! আমি গেলাম!'],
+'TikTok Tuntun':['ক্যামেরা অন, হাসেন মামা!','লাইভে সবাই ওয়েট করতেছে!','এক স্টার! আনফলো!'],
+'Gayok Gofur':['ঝাল খাইলে সুর খোলে!','অপেক্ষার গান গামু নাকি?','আজকের কনসার্ট বাতিল!'],
+'Boro Bhai Montu':['বাকির খাতায় লিখবি না কিন্তু!','বড় ভাইরে দাঁড় করায়া রাখছস?','দোকান চিনা রাখলাম!'],
+'Rumi Karim':['ভাই, camera angle ঠিক করেন—ফুচকারও সম্মান আছে!','আমি review দিচ্ছি, আপনারা share দেন!','এই review-তে এক স্টার কমে গেল!'],
+'Dipjol':['এই শহরে দুই জিনিস ভয়ংকর—ভুল অর্ডার আর বেশি ঝাল!','ওস্তাদ, আমার প্লেট এখনো আসে নাই কেন?','এই দোকানের সাথে আমার শেষ দেখা এখানেই!'],
+'Rickshaw Mama':['জ্যাম পার হয়ে আসছি, ফুচকা দেন!','মামা, meter চলছে—তাড়াতাড়ি দেন!','ভাড়া না, ফুচকার বিলটাই আগে দেন!'],
+'Biyer Dala Uncle':['মশলা কম হলে কিন্তু সম্পর্ক ভেঙে যাবে!','আরেক প্লেট দেন, পাত্রীপক্ষ আসতেছে!','এই ফুচকা খেয়ে সিদ্ধান্ত বদলাইছি!']};
+
+/* game */
+let G=null,state='menu',T=0;
+const need=()=>5+S.day;
+function start(mode){
+ G={mode,cust:[null,null,null],sel:0,plate:[],served:0,combo:0,score:0,earned:0,rep:5,time:60,spawn:.3,cool:0};
+ FX=[];gone=[];state='play';$('ov').style.display='none';ui();
+}
+function arrive(i){
+ const menu=DISH.filter(d=>!d[4]||S[d[4]]),d=menu[Math.random()*menu.length|0];
+ const ramp=G.mode=='endless'?G.served*.5:G.mode=='career'?S.day:0;
+ const max=Math.max(12,28-ramp)+S.stall*4;
+ const vip=G.served>0&&Math.random()<.34&&!G.cust.some(c=>c&&c.vip)?VIPS[Math.random()*VIPS.length|0]:0;
+ G.cust[i]={vip,d,steps:d[2].split(' '),p:max,max,look:Math.random()*4|0,in:0};
+ if(!G.cust[G.sel])G.sel=i;
+ sfx.order();say(vip?vip[0]+': '+vip[2]:d[3]);if(vip){const me=G;setTimeout(()=>{if(G==me&&state=='play'&&G.cust[i]&&G.cust[i].vip==vip)say(vip[0]+': '+SCRIPT[vip[0]][0])},2700);[523,659,784,1047].forEach((f,n)=>tone(f,.2,n*.12,.12,'square'));pop(200,90,'🇧🇩 MEME VIP! 3x TAKA 🇧🇩','#ffc83d',19)}ui();
+}
+function add(k){
+ if(state!='play'||G.cool>0||(SHOP[k]&&!S[k])||G.plate.length>7||!G.cust[G.sel])return;
+ G.plate.push(k);G.cool=[.4,.28,.17,.08][S.speed];
+ k=='tok'||k=='jhal'?sfx.pour():k=='shell'?sfx.crunch():sfx.tap();ui();
+}
+function serve(){
+ if(state!='play')return;const c=G.cust[G.sel];if(!c||!G.plate.length)return;
+ if(G.plate.join(' ')==c.d[2]){
+  const tip=c.p/c.max>.5?Math.round(c.d[1]*(.3+.15*S.plate)):0,bonus=Math.min(G.combo,5)*3,pay=(c.d[1]+tip)*(c.vip?3:1)+bonus,x=67+G.sel*133;G.combo++;
+  burst(x,180);if(c.vip){burst(x,130);burst(200,100)}pop(x,130,'+৳'+pay,'#fff');if(G.combo>1)pop(x,110,'Combo x'+G.combo,'#ffc83d',20);gone.push({x,look:c.look,mood:1,t:0});
+  if(G.mode=='time')G.time+=2;
+ 
+  S.coins+=pay;G.earned+=pay;G.score+=pay;G.served++;save();
+  sfx.crunch();sfx.coin();say(c.vip?c.vip[3]:tip?'ওস্তাদ, ফুচকা অসাধারণ!':'ধন্যবাদ, ভাই!');
+  G.cust[G.sel]=null;G.spawn=Math.min(G.spawn,1);next();
+ }else{G.rep--;G.combo=0;shake=.35;pop(67+G.sel*133,130,'✖ Bhul order!','#ff5252');sfx.bad();say('এইটা তো আমি চাই নাই!')}
+ G.plate=[];ui();check();
+}
+const next=()=>{const i=G.cust.findIndex(Boolean);if(i>=0)G.sel=i};
+function select(i){if(G&&G.cust[i]&&i!=G.sel){G.sel=i;G.plate=[];sfx.tap();ui()}}
+function check(){
+ if(state!='play')return;
+ const won=G.mode=='career'&&G.served>=need();
+ if(won||G.rep<=0||(G.mode=='time'&&G.time<=0))end(won);
+}
+function end(won){
+ state='over';let note='';
+ if(won){note=`Day ${S.day} complete! Bonus ৳${50+S.day*10}`;S.coins+=50+S.day*10;S.day++}
+ else if(G.mode=='career')note='The stall closed early. Try the day again.';
+ else if(G.score>S.best[G.mode]){S.best[G.mode]=G.score;note='New best score!'}
+ save();ui();
+ show(`<h1>${won?'Shabash!':'Game over'}</h1><p>${note}</p><p>Served ${G.served}<br>Score ${G.score}<br>VIP guests: ${G.cust.filter(c=>c&&c.vip).length}</p>`+btn(won?'Start next day':'Restart',G.mode)+btn('Upgrades','shop')+btn('Main menu','menu'));
+}
+
+/* screens */
+const btn=(t,a,off)=>`<button data-a="${a}" ${off?'disabled':''}>${t}</button>`;
+function show(h){$('ov').innerHTML=h;$('ov').style.display='flex'}
+function screen(a){
+ const snd=btn(S.sound?'🔊 Sound on':'🔇 Sound off','sound');
+ if(a=='menu'){state='menu';G=null;show(`<div class="ball">🧆</div><h1>ফুচকা মাস্টার<br>Fuchka Master</h1><p>🇧🇩 DHAKA MEME EDITION</p><p class="small">Created by Tahmid Ehsan</p><p class="small">Hero Alom • Dipjol • Rumi Karim • Bapparaj • Moti Mia • আরও meme VIP!</p>`+btn(`▶ Play: career day ${S.day}`,'career')+btn(`⏱ 60 second challenge (best ${S.best.time})`,'time')+btn(`♾ Endless (best ${S.best.endless})`,'endless')+btn('🛒 Upgrades','shop')+btn('⚙ Settings','set')+snd)}
+ if(a=='shop'){state='menu';show(`<h1>Upgrades</h1><p>৳${S.coins}</p>`+Object.entries(SHOP).map(([k,[n,c]])=>{const p=c[S[k]];return btn(`${n}: ${p?'৳'+p:'owned'}`,'buy:'+k,!p||S.coins<p)}).join('')+btn('Back','menu'))}
+ if(a=='set'){show(`<h1>Settings</h1>`+snd+btn(S.voice?'Bengali voice on':'Bengali voice off','voice')+btn('Reset all progress','ask')+btn('Back','menu')+`<p>Keys: 1–9 ingredients, Enter serve, Backspace clear, ← → change customer, P pause</p><p class="small">Meme VIP dialogues are fictional fan-made parody lines. VIP এলে হাসি আটকানো দায়! 😂</p>`)}
+ if(a=='ask')show(`<p>Erase all coins, upgrades and scores?</p>`+btn('Yes, erase','reset')+btn('Keep them','set'));
+ if(a=='pause'){state='pause';show(`<h1>Paused</h1>`+btn('Resume','resume')+snd+btn('Quit to menu','menu'))}
+ ui();
+}
+$('ov').onclick=e=>{
+ const a=e.target.dataset.a;if(!a)return;audio();sfx.tap();
+ if(['career','time','endless'].includes(a))start(a);
+ else if(a.startsWith('buy:')){const k=a.slice(4),p=SHOP[k][1][S[k]];if(S.coins>=p){S.coins-=p;S[k]++;save();sfx.coin()}screen('shop')}
+ else if(a=='sound'){S.sound^=1;save();audio();screen(state=='pause'?'pause':'menu')}
+ else if(a=='voice'){S.voice^=1;save();screen('set')}
+ else if(a=='reset'){try{localStorage.removeItem(KEY)}catch(e){}Object.assign(S,{coins:0,day:1,speed:0,plate:0,stall:0,masala:0,doi:0,best:{time:0,endless:0}});screen('menu')}
+ else if(a=='resume'){state='play';$('ov').style.display='none'}
+ else screen(a);
+};
+function ui(){
+ $('hud').innerHTML=`<span>৳${S.coins}</span><span>Score ${G?G.score:0}</span><span id="goal"></span><span>${'❤'.repeat(Math.max(0,G?G.rep:5))}</span><button onclick="if(state=='play')screen('pause')" aria-label="Pause">⏸</button>`;
+ goal();setTimeout(ready);['masala','doi'].forEach(k=>$('pad').querySelector('[data-k='+k+']').disabled=!S[k]);
+ const c=G&&G.cust[G.sel];
+ $('ticket').innerHTML=c?`<b>${c.vip?'👑 '+c.vip[0]+': ':''}${c.d[0]}, ৳${c.d[1]*(c.vip?3:1)}</b>`+c.steps.map((k,i)=>{const p=G.plate[i];return`<span class="step ${p==k?'ok':p?'bad':i==G.plate.length?'next':''}">${i+1}. ${ING[k].join(' ')}</span>`}).join('')+(G.plate.length>c.steps.length?'<span class="step bad">Too much! Clear it</span>':''):'<b>Waiting for a customer…</b>';
+}
+function ready(){const c=G&&G.cust[G.sel];$('serve')&&$('serve').classList.toggle('go',!!c&&G.plate.join(' ')==c.d[2])}
+function goal(){const e=$('goal');if(e&&G)e.textContent=G.mode=='time'?'⏱ '+Math.ceil(G.time)+'s':G.mode=='career'?`Day ${S.day}: ${G.served}/${need()}`:'Served '+G.served}
+$('pad').innerHTML=Object.entries(ING).map(([k,[i,n]],x)=>`<button data-k="${k}"><i>${i}</i>${x+1}. ${n}</button>`).join('')+'<button data-k="clear"><i>🗑️</i>Clear</button><button id="serve" data-k="serve" style="grid-column:span 5">Serve fuchka</button>';
+function act(k){audio();if(k=='serve')serve();else if(k=='clear'){if(state=='play'){G.plate=[];ui()}}else add(k)}
+$('pad').onclick=e=>{const b=e.target.closest('button');if(b)act(b.dataset.k)};
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),s=Math.min(r.width/400,r.height/280),x=(e.clientX-r.left-(r.width-400*s)/2)/s;select(Math.max(0,Math.min(2,x/133|0)))};
+addEventListener('keydown',e=>{
+ if(e.key.toLowerCase()=='p'){if(state=='play')screen('pause');else if(state=='pause'){state='play';$('ov').style.display='none'}return}
+ if(state!='play')return;
+ const k=Object.keys(ING)[e.key-1];
+ if(k)act(k);else if(e.key=='Enter'){e.preventDefault();act('serve')}else if(e.key=='Backspace'){e.preventDefault();act('clear')}
+ else if(e.key.startsWith('Arrow')){const d=e.key=='ArrowLeft'?2:1;for(let n=1;n<3;n++){const i=(G.sel+d*n)%3;if(G.cust[i]){select(i);break}}}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state=='play')screen('pause')});
+
+/* drawing */
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+const O=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+const W=(t,x,y,s=12,c='#3b1f14')=>{g.fillStyle=c;g.font=`800 ${s}px 'Baloo Da 2',sans-serif`;g.textAlign='center';g.fillText(t,x,y)};
+function person(x,y,l,mood=1){
+ const skin=['#d99a6c','#b97a50','#e8b084','#a5673f'][l],shirt=['#1976a8','#8e3fa0','#2e8b57','#e0572b'][l];
+ R(x-22,y+18,44,60,shirt);O(x,y,19,skin);
+ g.fillStyle=l%2?'#c81d4e':'#20130d';g.beginPath();g.arc(x,y-3,l%2?23:20,Math.PI,0);g.fill();
+ O(x-7,y,2.5,'#111');O(x+7,y,2.5,'#111');
+ g.strokeStyle='#5a1a10';g.lineWidth=2;g.beginPath();
+ mood?g.arc(x,y+6,6,.3,2.8):g.arc(x,y+14,6,3.5,5.9);g.stroke();
+}
+function rickshaw(x){
+ g.strokeStyle='#222';g.lineWidth=3;
+ [x,x+48].forEach(a=>{g.beginPath();g.arc(a,142,13,0,7);g.stroke()});
+ R(x-6,116,34,20,'#c81d4e');O(x+10,116,18,'#ffc83d');R(x+28,132,22,4,'#0d5c63');O(x+42,110,7,'#b97a50');R(x+36,117,12,17,'#2e8b57');
+}
+function draw(){
+ const night=(G&&G.mode=='career'?S.day-1:T/25|0)%3;
+ R(0,0,400,280,['#8fd3e8','#ffa66b','#232a5c'][night]);O(355,58,14,['#ffd54a','#ff7043','#f4f1d0'][night]);
+ for(let i=0;i<3;i++){const x=(T*(6+i*3)+i*150)%480-40,y=50+i*9;if(night<2){O(x,y,11,'#fffb');O(x+13,y-4,14,'#fffb');O(x+28,y,10,'#fffb')}else O(x,y,1.5,'#fff')}
+ ['#e8896b','#f2c14e','#7fb77e','#b58ac9','#4fa3b8'].forEach((c,i)=>{const h=70+(i*37%50),x=i*82;R(x,135-h,76,h,c);R(x-2,135-h,80,4,'#5d3a2a');
+  for(let k=0;k<6;k++)R(x+10+k%3*22,143-h+(k/3|0)*20,12,13,night&&(i+k)%3?'#ffe27a':'#35566b88');
+  R(x+6,117,64,13,'#fff3d6');W(['চা ঘর','বই ঘর','মিষ্টি','দর্জি','ফার্মেসি'][i],x+38,127,10)});
+ g.strokeStyle='#222';g.lineWidth=1;for(let i=0;i<3;i++){g.beginPath();g.moveTo(0,70+i*7);g.quadraticCurveTo(200,100+i*9,400,66+i*8);g.stroke()}
+ R(0,135,400,100,'#8d8178');for(let i=0;i<8;i++)R(i*55+8,160,28,3,'#e8dcc8');
+ rickshaw((T*45)%520-80);rickshaw((T*30+270)%520-80);
+ const cx=480-(T*80)%760;R(cx,122,52,28,'#2e8b57');R(cx+8,126,18,12,'#bfe9f5');R(cx+31,126,14,12,'#bfe9f5');O(cx+10,152,6,'#111');O(cx+43,152,6,'#111');
+ person((520-T*18%520)-60,92+Math.abs(Math.sin(T*6))*2,2);person((T*24+200)%520-60,94+Math.abs(Math.cos(T*7))*2,1);
+ if(night)R(0,0,400,215,night==2?'#0a0f3544':'#ff6a0022');
+ R(392,62,4,153,'#333');if(night){O(390,66,24,'#ffe27a33');O(390,66,11,'#ffe27a66')}O(390,66,5,'#fff3b0');
+ const lv=S.stall;
+ R(12,4,376,34,['#c81d4e','#0d5c63','#6a1b9a'][lv]);
+ W(['মামার ফুচকা','ঢাকা ফুচকা ঘর','রাজকীয় ফুচকা রেস্তোরাঁ'][lv],200,28,22,'#ffe08a');
+ for(let i=0;i<10;i++){O(20+i*40,40,20,i%2?'#fff':['#e8890c','#c81d4e','#ffc83d'][lv])}
+ if(lv>1)for(let i=0;i<20;i++)O(10+i*20,64,3,(i+(T*3|0))%2?'#fff59d':'#ff4081');
+ G&&G.cust.forEach((c,i)=>{
+  if(!c)return;const x=67+i*133,y=150+(1-c.in)*40+Math.sin(T*3+i)*2,f=c.p/c.max;
+  g.globalAlpha=c.in;
+  if(i==G.sel){R(x-46,82,92,140,'#fff59d77')}
+  person(x,y,c.look,f>.3);if(f<.25)W('💢',x+28,y-14,16);
+  R(x-36,108,72,9,'#3b1f14');R(x-35,109,70*f,7,f>.5?'#43c463':f>.25?'#ffc83d':'#ef3b3b');
+  W(c.d[0],x,102);if(c.vip){W('👑',x,y-20,24);W(c.vip[1],x+(c.vip[1]=='🕶️'?0:28),y+(c.vip[1]=='🕶️'?5:30),22);R(x-53,84,106,15,'#ffc83d');W(c.vip[0],x,96,c.vip[0].length>12?9:11)}g.globalAlpha=1;
+ });
+ gone.forEach(p=>{g.globalAlpha=Math.max(0,1-p.t);person(p.x+p.t*(p.mood?90:-90),150+Math.abs(Math.sin(p.t*14))*5,p.look,p.mood);W(p.mood?'😋':'😠',p.x+p.t*(p.mood?90:-90),122,20);g.globalAlpha=1});
+ R(0,215,400,65,['#8b4a22','#14736b','#7a0d2e'][lv]);R(0,212,400,9,'#e8a54b');
+ for(let i=0;i<10;i++)O(20+i*40,270,7,i%2?'#ffc83d':'#ff5c8a');
+ R(12,228,100,36,'#dff6ff99');for(let i=0;i<12;i++)O(22+i%6*16,240+(i/6|0)*15,8,'#c9791f');
+ O(355,247,23,'#b0413e');O(355,242,18,'#6d8f23');W('টক',355,246,12,'#fff');
+ g.fillStyle=['#5b8c3a','#eee','#cfd8dc','#ffd54a'][S.plate];g.beginPath();g.ellipse(200,242,62,17,0,0,7);g.fill();
+ const P=G?G.plate:[],has=k=>P.includes(k);
+ if(has('shell'))[[163,240],[188,234],[214,234],[238,240],[201,247]].forEach(([x,y])=>{
+  O(x,y,12,'#a85f14');O(x,y-1,11,'#e09a32');O(x,y-2,7,has('jhal')?'#c62828':has('tok')?'#6d3b12':'#7a4310');
+  if(has('potato'))O(x,y-3,5,'#ffe082');if(has('pea')){O(x-3,y-4,2,'#a9743a');O(x+3,y-2,2,'#a9743a')}
+  if(has('doi'))O(x,y-5,4,'#fff');if(has('onion'))R(x-5,y-7,4,2,'#b04a9c');if(has('chili'))R(x+1,y-6,5,2,'#2e7d32');
+  if(has('masala'))for(let j=0;j<4;j++)R(x-5+j*3,y-4-j%2*3,1.5,1.5,'#d50000')});
+ for(let i=0;i<3;i++){const p=(T*.6+i/3)%1;O(355+Math.sin(p*6+i)*5,228-p*28,3+p*4,`rgba(255,255,255,${.4*(1-p)})`)}
+ FX.forEach(p=>p.txt?W(p.txt,p.x,p.y,p.size,p.c):O(p.x,p.y,3,p.c));
+ if(talk.t>0){
+  // Compact talking meme character: pops up while a customer speaks.
+  const active=(speechQueue[0]||talk.text).split(':')[0];
+  const vip=VIPS.find(v=>v[0]===active);
+  if(vip){
+   R(8,45,92,78,'#fff8e6');R(8,45,92,78,'#ffc83d');
+   O(54,75,21,'#d99a6c');O(47,72,2.5,'#111');O(61,72,2.5,'#111');
+   g.strokeStyle='#5a1a10';g.lineWidth=2;g.beginPath();g.arc(54,82+(speaking?Math.sin(T*24)*2:0),speaking?7:4,.2,2.9);g.stroke();
+   W(vip[1],82,60,17);W(active,54,112,active.length>12?8:10);
+  }
+  R(106,48,286,46,'#fff');R(106,48,286,46,'#f5c65b');
+  W(talk.text,249,68,talk.text.length>42?10:12);
+ }
+}
+let last=0,ring=4;
+function loop(t){
+ const dt=Math.min(.05,(t-last)/1000);last=t;
+ if(state!='pause'){T+=dt;talk.t-=dt;if(talk.t<=0&&!speaking&&speechQueue.length){speechQueue.shift();showNextTalk();playNextSpeech()}if((ring-=dt)<0){ring=5+Math.random()*7;sfx.bell()}}
+ if(state!='pause'){
+  FX.forEach(p=>{p.t-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(!p.txt)p.vy+=260*dt});FX=FX.filter(p=>p.t>0);
+  gone.forEach(p=>p.t+=dt);gone=gone.filter(p=>p.t<1);shake=Math.max(0,shake-dt);
+  cv.style.transform=shake?`translateX(${Math.sin(shake*70)*6}px)`:'';
+ }
+ if(state=='play'){
+  G.cool-=dt;
+  if(G.mode=='time'){G.time-=dt;goal()}
+  if((G.spawn-=dt)<=0){const i=G.cust.indexOf(null);const due=G.mode!='career'||G.served+G.cust.filter(Boolean).length<need();if(i>=0&&due)arrive(i);G.spawn=G.mode=='time'?1.5:4}
+  G.cust.forEach((c,i)=>{if(!c)return;c.in=Math.min(1,c.in+dt*3);c.p-=dt;
+   if(c.vip&&!c.nag&&c.p<c.max*.4){c.nag=1;say(c.vip[0]+': '+SCRIPT[c.vip[0]][1])}
+   if(c.p<=0){gone.push({x:67+i*133,look:c.look,mood:0,t:0});G.cust[i]=null;G.rep--;G.combo=0;shake=.35;sfx.bad();say(c.vip?c.vip[0]+': '+SCRIPT[c.vip[0]][2]:'আর থাকবো না, গেলাম!');if(i==G.sel){G.plate=[];next()}ui()}});
+  check();
+ }
+ draw();requestAnimationFrame(loop);
+}
+screen('menu');requestAnimationFrame(loop);
+</script>
+</body>
+</html>
